@@ -1118,6 +1118,9 @@ BOOL CEcsDoc::Initialize()
 //	char szPath[_MAX_PATH] = {0};
 	g_strEcsPath = GetExeFolder();   // [LGLS 2026-09-09] 실행 파일 폴더 고정
 
+	// [LGLS 2026-12-04] 공통 설정은 로그인 창(읽기전용 계정 판정)보다 먼저 읽는다. 이후에는 수집 스레드가 3초마다 읽는다.
+	CLib::OptLoad(m_pUrmDBAccess->m_pAdoDB);
+
 	int nTabCount = ::GetPrivateProfileInt(_T("COMMON"), _T("TabCount"), 1, ECS_INI_FILE);
 	g_nPlcCount = 0;
 	g_nTabCount = nTabCount;
@@ -1351,9 +1354,7 @@ CString CEcsDoc::GetDefaultUserPw()
 
 BOOL CEcsDoc::IsViewOnlyId(CString pstrId)
 {
-	TCHAR szTemp[_MAX_PATH] = {0};
-	::GetPrivateProfileString(_T("USER"), _T("VIEW_ONLY_ID"), _T("LFC"), szTemp, _MAX_PATH, ECS_INI_FILE);
-	CString strView(szTemp); strView.Trim();
+	CString strView = CLib::OptStr(_T("USER"), _T("VIEW_ONLY_ID"), _T("LFC")); strView.Trim();
 	pstrId.Trim();
 	if (strView.IsEmpty()) return FALSE;
 	return (pstrId.CompareNoCase(strView) == 0) ? TRUE : FALSE;

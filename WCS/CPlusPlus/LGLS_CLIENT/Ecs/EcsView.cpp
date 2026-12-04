@@ -843,7 +843,12 @@ void CEcsView::OnTimer(UINT_PTR nIDEvent)
 	}
 	// [LGLS 2026-09-12] Ecs.ini 저장 자동 감지 - 1초에 한 번(다른 1초 작업과 50틱 어긋나게)
 	if (nCount % 100 == 50)
+	{
 		CheckIniHotReload();
+		// [LGLS 2026-12-04] 공통 설정 표가 바뀌었으면 다시 그린다
+		static long s_lOptSeen = 0;
+		if (s_lOptSeen != CLib::OptVersion()) { s_lOptSeen = CLib::OptVersion(); Invalidate(FALSE); }
+	}
 
  	if (nCount % 100 == 0) //HEART BEAT COLLECT DB
  	{
@@ -1194,8 +1199,7 @@ BOOL CEcsView::DirectionToggleByDblClk(CPoint point)
 	// [LGLS 2026-09-15] 확인창에 PLC 방향 워드 주소도 보인다(사용자 지시). 주소맵(PlcAddressMap.xml)은 설비 통신이 갖고 있어
 	//   Client 는 Ecs.ini [MENU] DIR_ADDR_CV11 / DIR_ADDR_CV2 (기본 310 / 301 = D0300 + 설비번호 - 1) 로 표기한다.
 	//   설비 통신 로그 "방향지시 … → D워드 310" 과 같은 번호다. 주소맵이 바뀌면 ini 만 맞추면 된다.
-	int nDirAddr = ::GetPrivateProfileInt(_T("MENU"), (nHit == 0) ? _T("DIR_ADDR_CV11") : _T("DIR_ADDR_CV2"),
-		(nHit == 0) ? 310 : 301, ECS_INI_FILE);
+	int nDirAddr = CLib::OptInt(_T("MENU"), (nHit == 0) ? _T("DIR_ADDR_CV11") : _T("DIR_ADDR_CV2"), (nHit == 0) ? 310 : 301);
 	CString strAddr;
 	strAddr.Format(_T("D%04d (%%DB%d)"), nDirAddr, nDirAddr * 2);
 	// [LGLS 2026-09-15] 값도 보인다(사용자 지시). PLC 에 실제로 쓰는 문자는 설비 통신의 부호 설정(WCS_DB.INI [PLC] DIR_CODE,
@@ -1911,13 +1915,10 @@ void CEcsView::ReloadIniHot()
 	}
 
 	{
-		int nTr0 = CLib::IniUiTrace(), nGt0 = CLib::IniLoadBitGate(), nDc0 = CLib::IniVehDownColor();
+		int nTr0 = CLib::IniUiTrace();
 		CLib::IniCacheReset();
-		int nTr1 = CLib::IniUiTrace(), nGt1 = CLib::IniLoadBitGate(), nDc1 = CLib::IniVehDownColor();
+		int nTr1 = CLib::IniUiTrace();
 		if (nTr0 != nTr1) strChg.AppendFormat(_T(" UI_TRACE=%d"), nTr1);
-		if (nGt0 != nGt1) { strChg.AppendFormat(_T(" LOADBIT_GATE=%d"), nGt1); Invalidate(FALSE); }
-		// [LGLS 2026-09-22] DOWN·수동 색 옵션도 저장 즉시 반영한다
-		if (nDc0 != nDc1) { strChg.AppendFormat(_T(" VEH_DOWN_COLOR=%d"), nDc1); Invalidate(FALSE); }
 	}
 
 	{

@@ -1,0 +1,29 @@
+﻿적용_20261204 - Client 공통 설정을 DB 표(ECS_OPTION)에서 관리
+
+[적용 순서]
+ 1. SQL\22_ECS_OPTION_생성.sql 을 현장 DB(LGLS_MCS_IO)에서 먼저 실행한다.
+    여러 번 실행해도 된다. 이미 있는 값은 바꾸지 않는다.
+    표를 만들 권한이 있는 계정이 필요하다.
+    Client 의 DB 계정이 다른 계정이면 그 계정에 ECS_OPTION 읽기(SELECT) 권한을 준다.
+ 2. 기준으로 삼을 Client 의 Ecs.ini 와 아래 항목을 비교한다. 다르면 UPDATE 로 맞춘다.
+      [MENU]   DIR_ADDR_CV11, DIR_ADDR_CV2, HMIDEL_ASK, HMIDEL_WAIT_SEC,
+               LOADBIT_GATE, VEH_DOWN_COLOR, VEH_SHOW_ON_ORDER, TRACK_NO_DIGITS
+      [SC_ERR] ERR_TYP, DUAL_CODES, EMPTY_CODES
+      [USER]   VIEW_ONLY_ID
+ 3. 모든 PC 에서 Client 를 끄고 Client\EcsMain.exe 를 바꾼다.
+    Ecs.ini 는 바꾸지 않는다. 위 항목이 남아 있어도 읽지 않는다.
+
+[값 바꾸기]
+   UPDATE ECS_OPTION SET OPT_VALUE = '3'
+    WHERE SECTION = 'MENU' AND OPT_KEY = 'TRACK_NO_DIGITS';
+ 켜져 있는 Client 에 몇 초 안에 반영된다.
+ (이미 열려 있는 상태창의 트랙번호는 다시 열면 바뀐다.)
+
+[이력]
+   SELECT * FROM ECS_OPTION_HIS ORDER BY HIS_SEQ DESC;
+
+[확인]
+ Client 의 LOG\ECS_UI_날짜.log 에 [OPTION] 줄이 남는다. ([MENU] UI_TRACE=1 일 때)
+   ECS_OPTION 12건 적용 ...      정상
+   ECS_OPTION 표가 없음 ...      1번을 하지 않았다. 코드 기본값으로 동작 중
+   읽기 실패 - 마지막 값 유지    DB 접속 또는 권한 문제

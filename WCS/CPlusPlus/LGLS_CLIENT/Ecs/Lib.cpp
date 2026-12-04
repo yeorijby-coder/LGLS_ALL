@@ -8,6 +8,8 @@
 #include "MainFrm.h"
 #include "EcsView.h"
 #include "RecordSetWrap.h"
+#include "AdoDB.h"
+#include <afxmt.h>
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -42,11 +44,102 @@ BOOL CLib::IsCodeInList(CString strList, CString strErr)
    return FALSE;
 }
 
+// ===== [LGLS 2026-12-04] 공통 설정 표 ECS_OPTION =====
+//   수집 스레드가 3초마다 읽고, 화면 스레드가 꺼내 쓴다 - 그래서 잠금을 둔다.
+static CCriticalSection s_csOpt;
+static CMapStringToString s_mapOpt;
+static CString s_strOptSig;
+static CString s_strOptState;		// 같은 상태는 한 번만 기록
+static volatile long s_lOptVer = 0;
+
+static void OptLogState(const CString& strState)
+{
+	if (strState == s_strOptState) return;
+	s_strOptState = strState;
+	CLib::UiLog(_T("[OPTION] %s"), (LPCTSTR)strState);
+}
+
+void CLib::OptLoad(CAdoDB* pAdo)
+{
+	if (pAdo == NULL) return;
+	try
+	{
+		// 표가 아직 없는 DB 에서 오류를 되풀이하지 않도록 먼저 있는지 본다.
+		int nRowCnt = -1;
+		CString strMsg;
+		_RecordsetPtr pChk = pAdo->SelectSqlForThread_RecordSet(_T("SELECT name FROM sys.tables WHERE name = 'ECS_OPTION'"), nRowCnt, strMsg);
+		if (!strMsg.IsEmpty()) { OptLogState(_T("읽기 실패 - 마지막 값 유지 : ") + strMsg); return; }
+		if (nRowCnt == 0 || pChk == NULL) { OptLogState(_T("ECS_OPTION 표가 없음 - 기본값 사용")); return; }
+
+		nRowCnt = -1;
+		_RecordsetPtr pRs = pAdo->SelectSqlForThread_RecordSet(
+			_T("SELECT SECTION, OPT_KEY, OPT_VALUE FROM ECS_OPTION ORDER BY SECTION, OPT_KEY"), nRowCnt, strMsg);
+		if (!strMsg.IsEmpty()) { OptLogState(_T("읽기 실패 - 마지막 값 유지 : ") + strMsg); return; }
+
+		CMapStringToString mapNew;
+		CString strSig;
+		if (pRs != NULL)
+		{
+			CRecordSetWrap rsw(pRs);
+			for (int i = 0; i < 1000 && pRs->adoEOF == VARIANT_FALSE; i++)
+			{
+				CString strSec = rsw.GetItem(_T("SECTION"));
+				CString strKey = rsw.GetItem(_T("OPT_KEY"));
+				CString strVal = rsw.GetItem(_T("OPT_VALUE"));
+				strSec.Trim(); strKey.Trim(); strVal.Trim();
+				CString strFull = strSec + _T(".") + strKey;
+				strFull.MakeUpper();
+				mapNew.SetAt(strFull, strVal);
+				strSig += strFull + _T("=") + strVal + _T(";");
+				pRs->MoveNext();
+			}
+		}
+
+		BOOL bChanged = FALSE;
+		{
+			CSingleLock lock(&s_csOpt, TRUE);
+			if (strSig != s_strOptSig)
+			{
+				s_strOptSig = strSig;
+				s_mapOpt.RemoveAll();
+				POSITION pos = mapNew.GetStartPosition();
+				while (pos != NULL)
+				{
+					CString k, v;
+					mapNew.GetNextAssoc(pos, k, v);
+					s_mapOpt.SetAt(k, v);
+				}
+				::InterlockedIncrement(&s_lOptVer);
+				bChanged = TRUE;
+			}
+		}
+		if (bChanged) CLib::UiLog(_T("[OPTION] ECS_OPTION %d건 적용 : %s"), (int)mapNew.GetCount(), (LPCTSTR)strSig);
+		s_strOptState = _T("");
+	}
+	catch (_com_error& e) { OptLogState(CString(_T("ADO 오류 - 마지막 값 유지 : ")) + (LPCTSTR)e.Description()); }
+}
+
+CString CLib::OptStr(LPCTSTR pszSection, LPCTSTR pszKey, LPCTSTR pszDef)
+{
+	CString strFull; strFull.Format(_T("%s.%s"), pszSection, pszKey);
+	strFull.MakeUpper();
+	CString strVal;
+	CSingleLock lock(&s_csOpt, TRUE);
+	if (s_mapOpt.Lookup(strFull, strVal)) return strVal;
+	return CString(pszDef);
+}
+
+int CLib::OptInt(LPCTSTR pszSection, LPCTSTR pszKey, int nDef)
+{
+	CString strVal = OptStr(pszSection, pszKey, _T(""));
+	return strVal.IsEmpty() ? nDef : _ttoi(strVal);
+}
+
+long CLib::OptVersion() { return s_lOptVer; }
+
 CString CLib::ScErrTyp()
 {
-   TCHAR sz[64] = { 0 };
-   ::GetPrivateProfileString(_T("SC_ERR"), _T("ERR_TYP"), _T("SC_LGLS"), sz, 64, ECS_INI_FILE);
-   return CString(sz);
+	return OptStr(_T("SC_ERR"), _T("ERR_TYP"), _T("SC_LGLS"));
 }
 
 CString CLib::ErrCodeText(CEcsDoc* pDoc, CString strEqpTyp, CString strErr)
@@ -145,16 +238,12 @@ void CLib::MarqueeTick(CWnd* pDlg)
 
 BOOL CLib::IsScDualErr(CString strErr)
 {
-   TCHAR sz[256] = { 0 };
-   ::GetPrivateProfileString(_T("SC_ERR"), _T("DUAL_CODES"), _T("73,74"), sz, 256, ECS_INI_FILE);
-   return IsCodeInList(sz, strErr);
+   return IsCodeInList(OptStr(_T("SC_ERR"), _T("DUAL_CODES"), _T("73,74")), strErr);
 }
 
 BOOL CLib::IsScEmptyErr(CString strErr)
 {
-   TCHAR sz[256] = { 0 };
-   ::GetPrivateProfileString(_T("SC_ERR"), _T("EMPTY_CODES"), _T("75"), sz, 256, ECS_INI_FILE);
-   return IsCodeInList(sz, strErr);
+   return IsCodeInList(OptStr(_T("SC_ERR"), _T("EMPTY_CODES"), _T("75")), strErr);
 }
 
 
@@ -2072,21 +2161,12 @@ void CLib::AutoDroppedWidth(CComboBox& cbx, int nExtra)
 }
 
 // [LGLS 2026-09-23] 트랙번호 표시 자릿수 (사용자 지시 - ini 로 정하게 해 달라).
-//   Ecs.ini [MENU] TRACK_NO_DIGITS
+//   공통 설정 ECS_OPTION [MENU] TRACK_NO_DIGITS
 //     2 = 뒤 2자리만 (기본 · 종전 동작)   3 = 세 자리 그대로   0 = 자르지 않음
-//   그리기마다 부르는 자리라 3초 동안은 읽은 값을 쓴다 - ini 를 고치면 곧 반영된다.
 int CLib::TrackNoDigits()
 {
-	static int   s_nDigits = -1;
-	static DWORD s_dwTick  = 0;
-	DWORD dwNow = ::GetTickCount();
-	if (s_nDigits < 0 || dwNow - s_dwTick >= 3000)
-	{
-		s_dwTick  = dwNow;
-		s_nDigits = ::GetPrivateProfileInt(_T("MENU"), _T("TRACK_NO_DIGITS"), 2, ECS_INI_FILE);
-		if (s_nDigits < 0) s_nDigits = 0;
-	}
-	return s_nDigits;
+	int nDigits = OptInt(_T("MENU"), _T("TRACK_NO_DIGITS"), 2);
+	return (nDigits < 0) ? 0 : nDigits;
 }
 
 // [LGLS 2026-09-29] 화면 배율(%) - 4K 모니터링 TV 대응 (사용자 지시).
@@ -2232,9 +2312,7 @@ bool CLib::SetBindCombo_DEST_POS_DEF(CComboBoxWrapper& cbx, CEcsDoc *pDoc, LPCTS
 //   Gui/Widget/StackerCraneWidget.cs · RGVWidget.cs 의 파란 사각형.
 // [LGLS 2026-09-12] Ecs.ini 핫 리로드용 캐시. CEcsView::CheckIniHotReload() 가 저장을 감지하면 비운다.
 static int s_nIniUiTrace     = -1;
-static int s_nIniLoadBitGate = -1;
-static int s_nIniVehDownColor = -1;
-void CLib::IniCacheReset() { s_nIniUiTrace = -1; s_nIniLoadBitGate = -1; s_nIniVehDownColor = -1; }
+void CLib::IniCacheReset() { s_nIniUiTrace = -1; }
 int  CLib::IniUiTrace()
 {
 	if (s_nIniUiTrace < 0) s_nIniUiTrace = ::GetPrivateProfileInt(_T("MENU"), _T("UI_TRACE"), 1, ECS_INI_FILE);
@@ -2242,8 +2320,7 @@ int  CLib::IniUiTrace()
 }
 int  CLib::IniLoadBitGate()
 {
-	if (s_nIniLoadBitGate < 0) s_nIniLoadBitGate = ::GetPrivateProfileInt(_T("MENU"), _T("LOADBIT_GATE"), 1, ECS_INI_FILE);
-	return s_nIniLoadBitGate;
+	return OptInt(_T("MENU"), _T("LOADBIT_GATE"), 1);
 }
 // [LGLS 2026-09-22] 설비 동작상태가 DOWN(UCSTATUS 4 / SUBSYSTEM_STATUS 0) 이거나 지상반·기상반이 수동일 때
 //   크레인·RGV 컨트롤을 어떤 색으로 칠할지 (사용자 지시로 옵션화).
@@ -2251,8 +2328,7 @@ int  CLib::IniLoadBitGate()
 //   ※ 에러코드(ERR_CODE_RD)가 선 경우는 이 옵션과 무관하게 항상 에러색이다 - 그 판정은 건드리지 않는다.
 int  CLib::IniVehDownColor()
 {
-	if (s_nIniVehDownColor < 0) s_nIniVehDownColor = ::GetPrivateProfileInt(_T("MENU"), _T("VEH_DOWN_COLOR"), 1, ECS_INI_FILE);
-	return s_nIniVehDownColor;
+	return OptInt(_T("MENU"), _T("VEH_DOWN_COLOR"), 1);
 }
 
 
@@ -2263,27 +2339,16 @@ int  CLib::IniVehDownColor()
 //   종전에는 차상(적재) 비트가 서야 번호가 보여서, 작업을 받아 화물을 뜨러 가는
 //   동안에는 크레인이 빈 것처럼 보였다. 작업정보 캐시는 25(크레인 지시) 부터
 //   그 호기에 작업을 매달므로 그것만으로 그릴 수 있다.
-//   1(기본) 지시부터 표시 / 0 종전(화물을 실어야 표시). 3초 캐시.
+//   공통 설정 ECS_OPTION [MENU] VEH_SHOW_ON_ORDER : 1(기본) 지시부터 표시 / 0 종전(화물을 실어야 표시)
 BOOL CLib::IniVehShowOnOrder()
 {
-	static int   s_nOn   = -1;
-	static DWORD s_dwTick = 0;
-	DWORD dwNow = ::GetTickCount();
-	if (s_nOn < 0 || dwNow - s_dwTick >= 3000)
-	{
-		s_dwTick = dwNow;
-		s_nOn = ::GetPrivateProfileInt(_T("MENU"), _T("VEH_SHOW_ON_ORDER"), 1, ECS_INI_FILE);
-	}
-	return (s_nOn != 0);
+	return (OptInt(_T("MENU"), _T("VEH_SHOW_ON_ORDER"), 1) != 0);
 }
 
 BOOL CLib::IsVehicleLoaded(CString strSensor)
 {
-	// [LGLS 2026-09-11] ini 로 끌 수 있게 둔다. 현장 PLC 가 이 비트를 안 채우면
-	//   크레인·RGV 색이 아예 안 뜨므로, 재빌드 없이 되돌릴 수 있어야 한다.
-	//   Ecs.ini [MENU] LOADBIT_GATE=0 이면 종전처럼 작업 캐시만 본다.
-	//   그리기마다 불리므로 캐시하되, Ecs.ini 저장 시 자동으로 다시 읽는다(09-12, 재기동 불필요).
-	// [LGLS 2026-09-12] 캐시(IniLoadBitGate) - Ecs.ini 저장이 감지되면 자동으로 다시 읽는다(재기동 불필요).
+	// [LGLS 2026-09-11] 현장 PLC 가 이 비트를 안 채우면 크레인·RGV 색이 안 뜨므로 끌 수 있게 둔다.
+	//   [LGLS 2026-12-04] 공통 설정 ECS_OPTION [MENU] LOADBIT_GATE=0 이면 작업 캐시만 본다.
 	if (CLib::IniLoadBitGate() == 0)
 		return TRUE;			// 게이트 끔 - 종전 동작
 

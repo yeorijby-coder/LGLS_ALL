@@ -214,6 +214,16 @@ UINT CCollectDB::DoWork(LPVOID pParm)
 			continue;
 		}
 
+		// [LGLS 2026-12-04] 공통 설정(ECS_OPTION)을 3초마다 다시 읽는다.
+		{
+			static DWORD s_dwOpt = 0;
+			if (::GetTickCount() - s_dwOpt >= 3000)
+			{
+				s_dwOpt = ::GetTickCount();
+				CLib::OptLoad(pThis->m_pDB_ACCESS->m_pAdoDB);
+			}
+		}
+
 		if(pDoc->m_blConnectStatus == TRUE)
 		{
 			int HostCnt = 1; //2 (나중에 수정할 부분)

@@ -6,6 +6,7 @@ class CEcsDoc;
 class CTrackInfo;
 class CJobItem;
 class CComboBoxWrapper;
+class CAdoDB;
 class CLib
 {
 
@@ -106,6 +107,14 @@ public:
 
 	// [LGLS 2026-09-12] Ecs.ini 핫 리로드. 그리기마다 불리는 함수는 값을 캐시해 두는데,
 	//   CEcsView 가 ini 저장을 감지하면 IniCacheReset() 으로 비워 다음 호출에 다시 읽게 한다(재기동 불필요).
+	// [LGLS 2026-12-04] 모든 Client 가 같이 쓰는 설정 - DB 표 ECS_OPTION (사용자 지시).
+	//   Ecs.ini 에 같은 키가 남아 있어도 읽지 않는다. DB 를 못 읽으면 마지막으로 읽은 값,
+	//   한 번도 못 읽었으면 코드 기본값을 쓴다.
+	static void    OptLoad(CAdoDB* pAdo);									// 표를 통째로 다시 읽는다
+	static CString OptStr(LPCTSTR pszSection, LPCTSTR pszKey, LPCTSTR pszDef);
+	static int     OptInt(LPCTSTR pszSection, LPCTSTR pszKey, int nDef);
+	static long    OptVersion();											// 값이 바뀔 때마다 1 증가
+
 	static void IniCacheReset();
 	static int  IniUiTrace();		// [MENU] UI_TRACE (캐시)
 	static int  IniLoadBitGate();	// [MENU] LOADBIT_GATE (캐시)

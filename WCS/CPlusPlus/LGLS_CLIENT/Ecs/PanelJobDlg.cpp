@@ -701,7 +701,7 @@ void CPanelJobDlg::DoCompleteStep(const ROW& r, int nSeq, BOOL bConfirmed)
 	//   H/S 에 번호를 기록해도 화물이 움직이지 않는다. 삭제가 먼저, 번호 기록이 그 다음이다.
 	//   [예] = 삭제 신호가 PLC 에 기록된 것을 확인한 뒤 완료처리 / [아니요] = 완료처리만 / [취소] = 아무것도 안 함.
 	//   Ecs.ini [MENU] HMIDEL_ASK = 0 안 물음 / 1 S/C 출고 구간 + RGV 구간(기본) / 2 S/C 입고 구간도. [데이터 삭제] 버튼을 숨겼으면(HMIDEL_BTN=0) 안 묻는다.
-	const int nAskMode = ::GetPrivateProfileInt(_T("MENU"), _T("HMIDEL_ASK"), 1, ECS_INI_FILE);
+	const int nAskMode = CLib::OptInt(_T("MENU"), _T("HMIDEL_ASK"), 1);
 	BOOL bAskDel = (nAskMode != 0) && (::GetPrivateProfileInt(_T("MENU"), _T("HMIDEL_BTN"), 1, ECS_INI_FILE) != 0)
 		&& (nKind == 1 || (nKind == 3 && (bOut || nAskMode >= 2)));
 	BOOL bHmiDel = FALSE;
@@ -841,7 +841,7 @@ BOOL CPanelJobDlg::HmiDelBeforeComplete(const ROW& r, int nKind, const CString& 
 	if (!ExecUpdate(strSql, strLog, r.lugg)) return FALSE;
 	CLib::UiLog(_T("[HMIDEL] request %s %s with complete %s"), bSc ? _T("SC") : _T("RTV"), (LPCTSTR)strKey, (LPCTSTR)r.lugg);
 
-	int nWait = ::GetPrivateProfileInt(_T("MENU"), _T("HMIDEL_WAIT_SEC"), 10, ECS_INI_FILE);
+	int nWait = CLib::OptInt(_T("MENU"), _T("HMIDEL_WAIT_SEC"), 10);
 	if (nWait < 1) nWait = 1;
 	BOOL bDone = FALSE;
 	{
