@@ -474,28 +474,10 @@ void CLglsSplitBar::OnLButtonUp(UINT nFlags, CPoint point)
 
 // [LGLS 2026-10-01] 왼쪽 칸의 크기는 ★100% 기준★ 으로 적어 둔다 (키 이름 끝에 100).
 //   픽셀 그대로 적으면 배율이 다른 화면(1920x1080 <-> 4K@300%)으로 옮겼을 때 좁거나 넘친다.
-//   종전 키(MAIN_UI_LEFT_W 등)는 픽셀 값이라 읽지 않는다 - 처음 한 번은 기본 크기로 뜬다.
 static int UiLoad100(LPCTSTR pszKey)
 {
 	CString strKey; strKey.Format(_T("%s100"), pszKey);
 	int n = ::GetPrivateProfileInt(_T("MENU"), strKey, 0, ECS_INI_FILE);
-	if (n <= 0)
-	{
-		// 종전 키(픽셀)가 있으면 ★그때의 배율★ 로 나눠 100% 기준으로 옮긴다 - 끌어 놓은 크기를 잃지 않게.
-		//   종전 배율 = UI_SCALE 을 적었으면 그 값, 아니면 화면 높이 규칙(2160 이상 200 ...).
-		int nOld = ::GetPrivateProfileInt(_T("MENU"), pszKey, 0, ECS_INI_FILE);
-		if (nOld > 0)
-		{
-			int nOldScale = ::GetPrivateProfileInt(_T("DISPLAY"), _T("UI_SCALE"), 0, ECS_INI_FILE);
-			if (nOldScale <= 0)
-			{
-				int cy = ::GetSystemMetrics(SM_CYSCREEN);
-				nOldScale = (cy >= 2160) ? 200 : ((cy >= 1800) ? 175 : ((cy >= 1600) ? 150 : ((cy >= 1300) ? 125 : 100)));
-			}
-			if (nOldScale < 100) nOldScale = 100;
-			n = nOld * 100 / nOldScale;
-		}
-	}
 	return (n > 0) ? CLib::UiPx(n) : 0;
 }
 static void UiSave100(LPCTSTR pszKey, int nPx)

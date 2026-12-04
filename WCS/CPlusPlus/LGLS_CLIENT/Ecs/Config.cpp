@@ -34,7 +34,6 @@ CConfig::CConfig(CEcsDoc* pDoc)
 	InitializeConfigUSER();
 
 	LoadConfigWH(); //창고구분 가져오기
-	LoadConfigDBTYPE(); //DB 타입 가져오기
 
 	LoadConfigDATABASE(); //DB 타입별로 DB정보 가져오기
 	LoadConfigUSER();
@@ -61,28 +60,12 @@ void CConfig::LoadConfigWH()
 	m_strWH_WH_TYP.Format(_T("%s"), szTemp);
 }
 
-void CConfig::LoadConfigDBTYPE()
-{
-	TCHAR szTemp[_MAX_PATH] = {0};
-	::GetPrivateProfileString(_T("DB_TYPE"), _T("TYPE"), _T("0"), szTemp, _MAX_PATH, ECS_INI_FILE);
-	m_strDB_TYPE.Format(_T("%s"), szTemp);
-}
-
 void CConfig::LoadConfigDATABASE()
 {
 	TCHAR szTemp[_MAX_PATH] = {0};
 
 	//0:None, 1:Oracle, 2:PostgreSql, 3:MS_SQL, 4:MY_SQL
-#if ORACLE
-		::GetPrivateProfileString(_T("DB_1"), _T("DRIVER"), _T("Oracle in OraClient11g_home1") ,  szTemp, _MAX_PATH, ECS_INI_FILE);
-		m_strDATABASE_DRIVER.Format(_T("%s"), szTemp);
-		::GetPrivateProfileString(_T("DB_1"), _T("SERVER"), _T("LOCALHOST") , szTemp, _MAX_PATH, ECS_INI_FILE);
-		m_strDATABASE_SERVER.Format(_T("%s"), szTemp); 
-		::GetPrivateProfileString(_T("DB_1"), _T("USERID"), _T("LFC") ,  szTemp, _MAX_PATH, ECS_INI_FILE);
-		m_strDATABASE_USERID.Format(_T("%s"), szTemp); 
-		::GetPrivateProfileString(_T("DB_1"), _T("USERPASSWORD"), _T("LFC") ,  szTemp, _MAX_PATH, ECS_INI_FILE);
-		m_strDATABASE_USERPASSWORD.Format(_T("%s"), szTemp);
-#elif POSTGRESQL || MSSQL
+#if POSTGRESQL || MSSQL
 		::GetPrivateProfileString(_T("DB_2"), _T("DRIVER"), _T("PostgreSQL Unicode") ,  szTemp, _MAX_PATH, ECS_INI_FILE);
 		m_strDATABASE_DRIVER.Format(_T("%s"), szTemp);
 		::GetPrivateProfileString(_T("DB_2"), _T("SERVER"), _T("LOCALHOST") , szTemp, _MAX_PATH, ECS_INI_FILE);
@@ -300,12 +283,7 @@ void CConfig::SaveConfigMONITOR()
 void CConfig::SaveConfigDATABASE()
 {
 	//0:None, 1:Oracle, 2:PostgreSql, 3:MS_SQL, 4:MY_SQL
-#if ORACLE
-		::WritePrivateProfileString(_T("DB_1"), _T("DRIVER"), m_strDATABASE_DRIVER, ECS_INI_FILE);
-		::WritePrivateProfileString(_T("DB_1"), _T("SERVER"), m_strDATABASE_SERVER, ECS_INI_FILE);
-		::WritePrivateProfileString(_T("DB_1"), _T("USERID"), m_strDATABASE_USERID, ECS_INI_FILE);
-		::WritePrivateProfileString(_T("DB_1"), _T("USERPASSWORD"), m_strDATABASE_USERPASSWORD, ECS_INI_FILE);
-#elif POSTGRESQL || MSSQL
+#if POSTGRESQL || MSSQL
 		::WritePrivateProfileString(_T("DB_2"), _T("DRIVER"), m_strDATABASE_DRIVER, ECS_INI_FILE);
 		::WritePrivateProfileString(_T("DB_2"), _T("SERVER"), m_strDATABASE_SERVER, ECS_INI_FILE);
 		::WritePrivateProfileString(_T("DB_2"), _T("USERID"), m_strDATABASE_USERID, ECS_INI_FILE);

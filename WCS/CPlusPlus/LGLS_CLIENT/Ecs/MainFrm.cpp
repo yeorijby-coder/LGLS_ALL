@@ -2608,13 +2608,8 @@ CString CMainFrame::BuildTitle()
 	if (m_nTitleDb != 0)
 	{
 		TCHAR szSvr[_MAX_PATH] = {0}, szDb[_MAX_PATH] = {0};
-#if ORACLE
-		::GetPrivateProfileString(_T("DB_1"), _T("SERVER"), _T(""), szSvr, _MAX_PATH, ECS_INI_FILE);
-		::GetPrivateProfileString(_T("DB_1"), _T("USERID"), _T(""), szDb, _MAX_PATH, ECS_INI_FILE);
-#else
 		::GetPrivateProfileString(_T("DB_2"), _T("SERVER"), _T(""), szSvr, _MAX_PATH, ECS_INI_FILE);
 		::GetPrivateProfileString(_T("DB_2"), _T("DATABASE"), _T(""), szDb, _MAX_PATH, ECS_INI_FILE);
-#endif
 		CString strDb;
 		strDb.Format(_T(" [DB:%s@%s]"), szDb, szSvr);
 		s += strDb;
